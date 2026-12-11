@@ -1,0 +1,30 @@
+name: collect
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: collect
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/off && python3 scripts/off.py
+      - name: images
+        run: SNAP_OUT=. python3 scripts/snap.py && PER_RUN=200 GN_RUN=60 python3 scripts/imgs.py
+      - name: archive
+        run: python3 scripts/archive.py
+        continue-on-error: true
+      - name: publish
+        run: |
+          git config user.name sila-bot
+          git config user.email sila-bot@users.noreply.github.com
+          git add official.json images.json snapshot.json snapshot-lite.json archive
+          git diff --cached --quiet && exit 0
+          git commit -q --amend -m "data" || git commit -q -m data
+          git push -q --force
