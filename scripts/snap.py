@@ -65,6 +65,7 @@ def fetch(src):
 with ThreadPoolExecutor(16) as ex: res=list(ex.map(fetch,SRC))
 import os
 OUT=os.environ.get('SNAP_OUT','public')
+os.makedirs(OUT, exist_ok=True)  # the push workflow runs this with the default path, where public/ does not exist
 live={k:v for k,v in res if v}
 now=int(time.time()*1000)
 for k in live: live[k]=[s for s in live[k] if s['date']<=now+36e5]
