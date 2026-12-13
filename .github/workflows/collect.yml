@@ -51,5 +51,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # GitHub's Pages deployment endpoint answers "Deployment failed, try again later" often enough that a
+      # single attempt loses a whole cycle. Try twice, then let the next five-minute run pick it up.
+      - id: pages1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.pages1.outcome == 'failure'
+        run: sleep 25
       - id: pages
+        if: steps.pages1.outcome == 'failure'
         uses: actions/deploy-pages@v4
