@@ -1,0 +1,37 @@
+name: push
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: push
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 scripts/snap.py
+      - run: cd push && npm ci --no-audit --no-fund
+      - name: send
+        env:
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          SENDER_PW: ${{ secrets.SENDER_PW }}
+          FB_API_KEY: ${{ secrets.FB_API_KEY }}
+          SENDER_EMAIL: sila-push-sender@sila.invalid
+        run: cd push && node --experimental-strip-types send.mjs
+      - name: save state
+        run: |
+          git config user.name sila-bot
+          git config user.email sila-bot@users.noreply.github.com
+          git add push/state.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "push state"
+          git pull -q --rebase && git push -q
