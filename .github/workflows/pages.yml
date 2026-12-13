@@ -16,7 +16,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Never cancel a deployment in flight: a cancelled Pages deployment leaves the site on the old build
+  # and with a push every five minutes that would happen constantly.
+  cancel-in-progress: false
 
 jobs:
   deploy:
