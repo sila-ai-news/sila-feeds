@@ -8,10 +8,15 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: write
+  pages: write
+  id-token: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - run: mkdir -p /tmp/off && python3 scripts/off.py
@@ -32,3 +37,17 @@ jobs:
           git commit -q -m data
           git pull -q --rebase --autostash origin main
           git push -q origin HEAD:main
+
+      # Publishing Pages from this same run, not from a separate workflow: a push made with the built-in
+      # GITHUB_TOKEN does not trigger other workflows, so a separate pages workflow only ran when a human
+      # pushed, and the site drifted stale.
+      - name: stage the site exactly as it is
+        run: |
+          mkdir -p _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' ./ _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: pages
+        uses: actions/deploy-pages@v4
