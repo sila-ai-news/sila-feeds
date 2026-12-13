@@ -1,0 +1,39 @@
+name: pages
+
+# Publishes the feeds folder to GitHub Pages through an Actions deployment instead of the legacy
+# branch build. The legacy build is capped at about ten builds an hour, and this repo publishes a
+# new snapshot every five minutes, so the cap turned into a permanent outage. Nothing here edits a
+# file: the site is an exact copy of the repository, minus .git and .github.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: stage the site exactly as it is
+        run: |
+          mkdir -p _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' ./ _site/
+          ls _site | head -20
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
