@@ -27,7 +27,7 @@ def story_hash(link: str) -> str:
 
 
 def entry(s):
-    e = {'t': s.get('title', '')[:300], 'l': s.get('link', ''), 'src': s.get('source', ''),
+    e = {'t': s.get('title', '')[:300], 'a': int(time.time() * 1000), 'l': s.get('link', ''), 'src': s.get('source', ''),
          'lg': s.get('lang', 'ar'), 'd': int(s.get('date') or 0)}
     if s.get('summary'):
         e['s'] = s['summary'][:400]
@@ -62,14 +62,18 @@ def main():
         shards.setdefault(h[:2], {})[h] = entry(s)
     os.makedirs('archive', exist_ok=True)
     added = total = 0
+    # A shard that cannot be read stops the run instead of being rewritten as empty. Writing an empty shard is
+    # how stories vanished silently: the file still existed, so nothing looked broken, but the entries were gone.
+    planned = {}
     for sh, items in shards.items():
         path = f'archive/{sh}.json'
         cur = {}
         if os.path.exists(path):
             try:
                 cur = json.load(open(path)).get('m') or {}
-            except Exception:
-                cur = {}
+            except Exception as e:
+                print(f'archive: refusing to run, archive/{sh}.json is unreadable ({e})')
+                raise SystemExit(1)
         before = len(cur)
         for h, e in items.items():
             old = cur.get(h)
@@ -78,9 +82,26 @@ def main():
         # Keep anything we cannot date, and prune only a story we can date that is past the window. The old
         # line dropped every entry whose date was missing, so a feed that shipped a bad date deleted the story
         # for good on the next five-minute run.
-        cur = {h: e for h, e in cur.items() if not (e.get('d') or 0) or (e.get('d') or 0) >= cutoff}
+        # Prune on when we stored the entry, never on the date the outlet put on the story: a feed that ships an
+        # old or wrong date must not cost us the story. Entries with no stored time are kept.
+        cur = {h: e for h, e in cur.items() if not (e.get('a') or 0) or (e.get('a') or 0) >= cutoff}
+        for h in items:
+            if h in cur and not cur[h].get('a'):
+                cur[h] = {**cur[h], 'a': now}
         added += max(0, len(cur) - before)
         total += len(cur)
+        planned[path] = cur
+    # Safety net: a run that would lose a tenth of the archive stops and says so instead of writing.
+    before_total = 0
+    for path in planned:
+        try:
+            before_total += len(json.load(open(path)).get('m') or {})
+        except Exception:
+            pass
+    if before_total and total < before_total * 0.9:
+        print(f'archive: refusing to write, this run would drop from {before_total} to {total} entries')
+        raise SystemExit(1)
+    for path, cur in planned.items():
         json.dump({'at': now, 'm': cur}, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
     # A manifest of the shards that actually exist, so the page builder fetches 900 files it knows are there
     # instead of guessing 1,296 names and mistaking GitHub's throttling for missing stories.

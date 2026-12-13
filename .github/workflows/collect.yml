@@ -26,5 +26,9 @@ jobs:
           git config user.email sila-bot@users.noreply.github.com
           git add official.json images.json snapshot.json snapshot-lite.json archive
           git diff --cached --quiet && exit 0
-          git commit -q --amend -m "data" || git commit -q -m data
-          git push -q --force
+          # Amend kept history tidy, but it force-pushed whatever this run had checked out, so a run that started
+          # a minute earlier could overwrite a newer commit and delete archive entries that commit had restored.
+          # Commit normally and rebase onto the current head; a conflict fails this step and the next run retries.
+          git commit -q -m data
+          git pull -q --rebase --autostash origin main
+          git push -q origin HEAD:main
